@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF 拆分工具</title>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  color: #e0e0e0; padding: 20px;
+}
+.card {
+  background: rgba(255,255,255,0.05); backdrop-filter: blur(20px); border-radius: 20px;
+  padding: 40px; border: 1px solid rgba(255,255,255,0.1); width: 100%; max-width: 650px;
+}
+h1 {
+  text-align: center; font-size: 26px;
+  background: linear-gradient(90deg, #667eea, #764ba2); -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent; margin-bottom: 6px;
+}
+.sub { text-align: center; color: #8892b0; font-size: 13px; margin-bottom: 28px; }
+
+.zone {
+  border: 2px dashed rgba(255,255,255,0.2); border-radius: 16px; padding: 35px;
+  text-align: center; cursor: pointer; transition: 0.3s; margin-bottom: 20px;
+}
+.zone:hover, .zone.drag { border-color: #667eea; background: rgba(102,126,234,0.1); }
+.zone .big { font-size: 44px; margin-bottom: 10px; }
+.zone .t1 { font-size: 15px; font-weight: 500; }
+.zone .t2 { font-size: 12px; color: #8892b0; margin-top: 4px; }
+input[type=file] { display: none; }
+
+.info {
+  display: none; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.2);
+  border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;
+}
+.info.show { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.info .nm { font-weight: 600; flex: 1; min-width: 100px; font-size: 14px; }
+.info .pg { font-size: 13px; color: #8892b0; }
+.info .rm { background: none; border: none; color: #f7768e; cursor: pointer; font-size: 20px; }
+
+.sec { display: none; margin-bottom: 20px; }
+.sec.show { display: block; }
+.sec label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
+.sec .hint { font-size: 12px; color: #565f89; margin-bottom: 10px; line-height: 1.8; }
+.sec .hint code {
+  background: rgba(102,126,234,0.2); padding: 2px 8px; border-radius: 4px;
+  color: #7aa2f7; font-size: 12px;
+}
+.row { display: flex; gap: 10px; }
+.row input {
+  flex: 1; padding: 12px 16px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(255,255,255,0.05); color: #fff; font-size: 15px; outline: none;
+}
+.row input:focus { border-color: #667eea; }
+.row input::placeholder { color: #565f89; }
+
+.btn {
+  padding: 12px 28px; border-radius: 10px; border: none; cursor: pointer;
+  font-size: 15px; font-weight: 600; transition: 0.3s; white-space: nowrap;
+}
+.btn-go { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; }
+.btn-go:hover { transform: translateY(-1px); box-shadow: 0 8px 25px rgba(102,126,234,0.3); }
+.btn-go:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+.load {
+  display: none; text-align: center; padding: 20px; color: #8892b0;
+}
+.load.show { display: block; }
+.spin {
+  width: 28px; height: 28px; border: 3px solid rgba(255,255,255,0.1);
+  border-top-color: #667eea; border-radius: 50%; animation: s 0.7s linear infinite;
+  margin: 0 auto 8px;
+}
+@keyframes s { to { transform: rotate(360deg); } }
+
+.res { display: none; margin-top: 16px; }
+.res.show { display: block; }
+.res h3 { color: #9ece6a; font-size: 15px; margin-bottom: 10px; }
+.res .item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  background: rgba(255,255,255,0.05); border-radius: 10px; margin-bottom: 6px;
+}
+.res .item .n { color: #667eea; font-weight: 700; min-width: 20px; }
+.res .item .r { flex: 1; font-size: 13px; }
+.res .item .pgc { font-size: 12px; color: #8892b0; margin-right: 8px; }
+.btn-dl {
+  padding: 5px 14px; border-radius: 8px; border: 1px solid rgba(102,126,234,0.4);
+  background: rgba(102,126,234,0.1); color: #7aa2f7; cursor: pointer;
+  font-size: 12px; font-weight: 500;
+}
+.btn-dl:hover { background: rgba(102,126,234,0.2); }
+.btn-all {
+  width: 100%; margin-top: 10px; padding: 12px; border-radius: 10px;
+  border: none; cursor: pointer; background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff; font-size: 14px; font-weight: 600;
+}
+.btn-all:hover { transform: translateY(-1px); }
+.toast {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px;
+  border-radius: 10px; font-size: 13px; z-index: 999; opacity: 0; transition: 0.3s;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; }
+.toast.e { background: rgba(247,118,142,0.9); color: #fff; }
+.toast.s { background: rgba(16,185,129,0.9); color: #fff; }
+.no-pdf { color: #f7768e; font-size: 12px; margin-top: 4px; display: none; }
+.no-pdf.show { display: block; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>📄 PDF 拆分工具</h1>
+  <p class="sub">纯浏览器运行 · 离线可用 · 零质量损失</p>
+
+  <div class="zone" id="zone">
+    <div class="big">📤</div>
+    <div class="t1">点击选择 或 拖拽 PDF 到此处</div>
+    <div class="t2">也支持 Ctrl+V 粘贴</div>
+  </div>
+  <input type="file" id="file" accept=".pdf">
+
+  <div class="info" id="info">
+    <span>📄</span><span class="nm" id="fn"></span><span class="pg" id="fm"></span>
+    <button class="rm" id="rm">✕</button>
+  </div>
+
+  <div class="load" id="load"><div class="spin"></div>处理中...</div>
+
+  <div class="sec" id="sec">
+    <label>页码范围</label>
+    <div class="hint">
+      <code>1-5</code> 一段 &nbsp; <code>1-3,5-7,9</code> 多段 &nbsp; <code>1,3,5</code> 单页
+    </div>
+    <div class="row">
+      <input type="text" id="range" placeholder="例如: 1-3,5-7,10-15">
+      <button class="btn btn-go" id="go">拆分</button>
+    </div>
+  </div>
+
+  <div class="res" id="res">
+    <h3>✅ 拆分完成</h3>
+    <div id="list"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const PDFLib = window.PDFLib;
+let pdfBytes = null, totalPages = 0, pdfName = '';
+
+const $ = id => document.getElementById(id);
+const zone = $('zone'), file = $('file'), info = $('info'), fn = $('fn'), fm = $('fm');
+const rm = $('rm'), sec = $('sec'), range = $('range'), go = $('go'), load = $('load');
+const res = $('res'), list = $('list'), toast = $('toast');
+
+function t(msg, ok) {
+  toast.textContent = msg;
+  toast.className = 'toast show ' + (ok ? 's' : 'e');
+  setTimeout(() => toast.className = 'toast', 2200);
+}
+
+function fmt(n) { return n >= 1024*1024 ? (n/1024/1024).toFixed(1)+' MB' : (n/1024).toFixed(0)+' KB'; }
+
+async function loadPDF(f) {
+  if (!f.name.toLowerCase().endsWith('.pdf')) { t('请选择 PDF 文件'); return; }
+  load.classList.add('show'); zone.style.display = 'none'; sec.classList.remove('show'); res.classList.remove('show');
+  const buf = await f.arrayBuffer();
+  const doc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+  pdfBytes = buf; totalPages = doc.getPageCount(); pdfName = f.name;
+  load.classList.remove('show');
+  fn.textContent = f.name; fm.textContent = totalPages + ' 页 · ' + fmt(f.size);
+  info.classList.add('show'); sec.classList.add('show');
+  const h = Math.ceil(totalPages / 2);
+  range.placeholder = `共 ${totalPages} 页，例如: 1-${h},${h+1}-${totalPages}`;
+  range.value = ''; range.focus();
+}
+
+zone.onclick = () => file.click();
+zone.ondragover = e => { e.preventDefault(); zone.classList.add('drag'); };
+zone.ondragleave = () => zone.classList.remove('drag');
+zone.ondrop = e => { e.preventDefault(); zone.classList.remove('drag'); if (e.dataTransfer.files[0]) loadPDF(e.dataTransfer.files[0]); };
+file.onchange = e => { if (e.target.files[0]) loadPDF(e.target.files[0]); };
+document.onpaste = e => { const f = e.clipboardData?.files?.[0]; if (f?.name?.toLowerCase().endsWith('.pdf')) { e.preventDefault(); loadPDF(f); } };
+
+rm.onclick = () => {
+  pdfBytes = null; totalPages = 0; pdfName = '';
+  info.classList.remove('show'); sec.classList.remove('show'); res.classList.remove('show');
+  zone.style.display = ''; range.value = ''; file.value = '';
+};
+
+function parse(str) {
+  const out = [];
+  for (const p of str.split(/[,，\s]+/)) {
+    const t = p.trim(); if (!t) continue;
+    if (t.includes('-')) {
+      const [a,b] = t.split('-', 2);
+      const s = parseInt(a), e = parseInt(b);
+      if (isNaN(s)||isNaN(e)||s<1||e<1||s>totalPages||e>totalPages) throw `页码超出范围 (1-${totalPages}): ${t}`;
+      if (s>e) throw `起页不能大于止页: ${t}`;
+      out.push([s-1, e-1]);
+    } else {
+      const n = parseInt(t);
+      if (isNaN(n)||n<1||n>totalPages) throw `页码超出范围 (1-${totalPages}): ${t}`;
+      out.push([n-1, n-1]);
+    }
+  }
+  if (!out.length) throw '请输入页码范围';
+  return out;
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+go.onclick = async () => {
+  const val = range.value.trim(); if (!val) { t('请输入页码范围'); return; }
+  let parts;
+  try { parts = parse(val); } catch(e) { t(e); return; }
+  
+  load.classList.add('show'); go.disabled = true; res.classList.remove('show');
+  
+  try {
+    const src = await PDFLib.PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const base = pdfName.replace(/\.pdf$/i, '');
+    const items = [];
+
+    for (let i = 0; i < parts.length; i++) {
+      const [s, e] = parts[i];
+      const dest = await PDFLib.PDFDocument.create();
+      const indices = Array.from({ length: e - s + 1 }, (_, j) => s + j);
+      const copied = await dest.copyPages(src, indices);
+      copied.forEach(p => dest.addPage(p));
+      const out = await dest.save();
+      const label = s === e ? `p${s+1}` : `p${s+1}-${e+1}`;
+      const fname = `${base}_${label}.pdf`;
+      items.push({ blob: new Blob([out], { type: 'application/pdf' }), name: fname, label, s, e });
+    }
+
+    list.innerHTML = items.map((it, i) => `
+      <div class="item">
+        <span class="n">${i+1}</span>
+        <span class="r">📄 ${it.name}</span>
+        <span class="pgc">${it.e-it.s+1} 页</span>
+        <button class="btn-dl" data-idx="${i}">下载</button>
+      </div>
+    `).join('');
+
+    if (items.length > 1) {
+      list.insertAdjacentHTML('beforeend', 
+        `<button class="btn-all" id="all">📦 一键下载全部 (ZIP)</button>`);
+      $('all').onclick = async () => {
+        const zip = new JSZip();
+        items.forEach(it => zip.file(it.name, it.blob));
+        const z = await zip.generateAsync({ type: 'blob' });
+        download(z, base + '_split.zip');
+        t('打包下载中...', true);
+      };
+    }
+
+    res.classList.add('show');
+    t('拆分完成！', true);
+
+    document.querySelectorAll('.btn-dl').forEach(btn => {
+      btn.onclick = () => {
+        const it = items[parseInt(btn.dataset.idx)];
+        download(it.blob, it.name);
+      };
+    });
+
+  } catch(e) { t('拆分失败: ' + e.message); }
+  finally { load.classList.remove('show'); go.disabled = false; }
+};
+</script>
+</body>
+</html>
